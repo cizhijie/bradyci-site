@@ -43,7 +43,7 @@ html{scroll-padding-bottom:95px}
 <form id="form" autocomplete="off"><div class="grid"><div>
 <article><div class="row"><h2>01　用电基准</h2><button type="reset">全部清空</button></div>
 <nav><button type="button" class="active" id="equip">设备分项</button><button type="button" id="meter">年度电表</button></nav>
-<div id="device"><small>填运行时的平均输入电功率，勿填制冷量或轴功率。未装设备请明确填 0 kW，额定值仅供试算。</small>
+<div id="device"><a href="cold-room-selection.html" style="display:block;margin-bottom:10px">还没选设备？先做冷库选型 →</a><div id="imported" class="money" style="margin:0 0 12px" hidden></div><small>填运行时的平均输入电功率，勿填制冷量或轴功率。未装设备请明确填 0 kW，额定值仅供试算。</small>
 <div class="cols"><span>设备</span><span>功率来源</span><span>功率 kW</span><span>小时/日</span></div>
 <div id="machines"></div>
 <div class="heat"><div class="row"><b>化霜电加热</b><div id="hs"></div></div><div class="fields" id="heater"></div></div></div>
@@ -60,7 +60,7 @@ html{scroll-padding-bottom:95px}
 <table><thead><tr><th>情景</th><th>年省电 (kWh)</th><th>年省钱 (元)</th><th>回收 (年)</th></tr></thead><tbody id="compare"></tbody></table><small>静态回收期按一次性改造费用除以年节省电费计算。空白项显示为「—」。</small><button type="button" class="consult">微信咨询冰清阁 · 核对测算结果</button></article>
 </div></div></form>
 <details><summary>计算公式与适用范围</summary><ul>
-<li>每项日耗电量 = 运行期间平均有功输入 kW × 当日累计小时。多台不同工况按总电量折算等效功率与时长，避免把整机与已含的风机重复相加。变频优先用分表积分电量 ÷ 运行小时。额定试算假定运行时一直达到铭牌输入功率。</li>
+<li>每项日耗电量 = 运行期间平均有功输入 kW × 当日累计小时。多台不同工况按总电量折算等效功率与时长，避免把整机与已含的风机重复相加。变频优先用分表积分电量 ÷ 运行小时。工况试算假定运行时保持选型点的输入电功率。额定试算假定运行时一直达到铭牌输入功率。</li>
 <li>电化霜日耗电量 = 电热功率 × 平均次数/日 × 实际通电分钟/次 ÷ 60。每隔 N 小时一次可填 24/N 次，按需化霜取记录均值。仅计电热直接用电，化霜后的压缩机负荷由其运行数据反映。</li>
 <li>分项占比 = 分项日用电 ÷ 五项合计。合计为零时占比无定义。设备模式只计列出的五项，假设各运行日相同、停运日无耗电，未单列照明、待机、辅助加热等。季节差异大时宜使用整年电表。</li>
 <li>全年 = 典型运行日 × 年运行天数。电表模式直接使用同一计量边界的全年电量，运行日日均 = 全年 ÷ 运行天数，无法从总表拆分设备。月均 = 全年 ÷ 12。天数可填 1–366 的整数。</li>
@@ -112,6 +112,7 @@ function mode(m){
 }
 function update(){
  const problems=[],rated=[];
+ const simulated=!metered&&$('s0').value==='工况';
  function read(id){
   const e=$(id);
   if(!e.validity.valid){problems.push(e.getAttribute('aria-label')+' 需为 '+e.min+'–'+e.max+(id==='days'?' 的整数':''));return null}
@@ -143,10 +144,11 @@ function update(){
   $('legend').innerHTML=names.map((n,i)=>`<div class="row"><span><i style="background:${colors[i]}"></i>${n}</span><span>${num(values[i])} kWh/日　<b>${daily?num(values[i]/daily*100,1)+'%':'—'}</b></span></div>`).join('');
  }
  const fee=y=>y===null||price===null?null:y*price;
- $('tag').textContent=metered?'年度电表':rated.length?'含额定值 · 试算':daily===null?'设备分项':daily?'实测功率推算':'零用电';
+ $('tag').textContent=metered?'年度电表':simulated?'含工况值 · 试算':rated.length?'含额定值 · 试算':daily===null?'设备分项':daily?'实测功率推算':'零用电';
  $('cost').innerHTML=[['运行日日均',daily],['月均',year===null?null:year/12],['全年',year]].map(([n,y])=>row([n,num(y),num(fee(y))])).join('');
  $('total').textContent=num(fee(year));
  $('jump').textContent=fee(year)===null?'查看测算结果 ↓':'年电费 ¥ '+num(fee(year))+'　查看明细 ↓';
+ if(simulated)problems.push('按选型工况试算，非实测');
  if(rated.length)problems.push(rated.join('、')+'按额定值试算，收益仅供参考');
  if(metered?year===null:daily===null)problems.push(metered?'请填写全年电量':'请补全设备参数，无此项填 0 kW');
  if(!days)problems.push('请填写运行天数');
@@ -165,8 +167,46 @@ function update(){
  }).join('');
 }
 $('equip').onclick=()=>mode(false);$('meter').onclick=()=>mode(true);
-$('form').oninput=update;$('form').onsubmit=e=>e.preventDefault();
-$('form').onreset=()=>queueMicrotask(()=>mode(false));mode(false);
+$('form').onsubmit=e=>e.preventDefault();
+mode(false);
+let imported=null;
+function clearPick(){
+ imported=null;$('imported').hidden=true;$('p0').readOnly=false;
+ $('s0').querySelector('[value="工况"]')?.remove()
+}
+function importPick(){
+ if(location.hash!=='#from-selection')return;
+ try{
+ const key='bradyci.pick',data=JSON.parse(sessionStorage.getItem(key));sessionStorage.removeItem(key);
+ const ok=x=>Number.isFinite(x)&&x>=0&&x<=1e9;
+ if(!data||!ok(data.power)||!data.power||!Number.isInteger(data.count)||data.count<1||data.count>20||!Number.isFinite(data.time)||Math.abs(Date.now()-data.time)>300000||!/^\d[A-Z]+-\d+$/.test(data.model)||!['R404A','R507A','R134a','R449A'].includes(data.gas)||!Number.isFinite(data.te)||!Number.isFinite(data.tc))throw Error();
+ for(const [k,v] of Object.entries(data.fields))if(!/^(p[1-4]|h[0-3]|times|minutes)$/.test(k)||!ok(v)||v>Number($(k).max))throw Error();
+ if(data.fields.times*data.fields.minutes>1440)throw Error();
+ $('form').reset();
+ imported=data;
+ $('s0').add(new Option('工况','工况'));$('s0').value='工况';$('p0').value=data.power;$('p0').readOnly=true;
+ for(const [k,v] of Object.entries(data.fields)){$(k).value=v;if(k.startsWith('p')&&v>0)$('s'+k.slice(1)).value='额定'}
+ $('imported').textContent='已带入 '+data.model+' × '+data.count+' 台 · '+data.gas+' · 蒸发 '+data.te+'℃ / 冷凝 '+data.tc+'℃。压缩机输入 '+data.power+' kW 为工况值，带入时辅机功率按额定值，当前以各行标注为准。切换来源会清空对应功率，请重新填写。';
+ }catch{$('imported').textContent='选型参数已失效，请重新选型或手动填写。'}
+ $('imported').hidden=false;mode(false);
+ try{history.replaceState(null,'',location.pathname)}catch{}
+}
+const previous=Array(5).fill('');
+function remember(){previous.forEach((_,i)=>previous[i]=$('s'+i).value)}
+$('form').onreset=()=>{clearPick();queueMicrotask(()=>{remember();mode(false)})};
+$('form').oninput=e=>{
+ if(/^s[0-4]$/.test(e.target.id)){
+  const i=+e.target.id[1];
+  if(previous[i]&&previous[i]!==e.target.value){
+   $('p'+i).value='';
+   if(!i&&imported)clearPick()
+  }
+  remember()
+ }
+ update();
+};
+importPick();remember();
+
 document.querySelectorAll('.consult').forEach(button=>button.onclick=()=>{
  if(typeof $('wechat').showModal==='function') $('wechat').showModal();
  else window.open('assets/wechat-bingqingge-contact.jpg','_blank');
