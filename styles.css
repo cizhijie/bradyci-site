@@ -15,3 +15,14 @@
 
 
 
+
+.social-list{align-items:stretch}.social-card{display:flex;flex-direction:column}.qr-open{display:flex;flex:1;align-items:center}.qr-open img{object-fit:contain}.social-card>p,.social-card-title small{font-size:13px}
+.follow-grid{align-items:start}.follow-copy{position:sticky;top:115px}
+.work-page .star-art{height:auto;aspect-ratio:3/4}.star-art img{object-fit:contain}
+#ai img{object-position:center 51%}.hero-image-small img{object-position:center 40%}
+#film{scroll-margin-top:74px}
+@media(max-width:900px){.follow-copy{position:static}.social-list{margin:auto}.social-card{margin:auto;width:100%}}
+@media(max-width:620px){.social-card{max-width:380px}}
+
+#film .eyebrow{color:#cde5dd} .social-card:last-child:nth-child(odd){grid-column:1/-1;justify-self:center;width:min(100%,310px)}
+@media(max-width:620px){.social-card:last-child:nth-child(odd){width:min(100%,380px)}}
