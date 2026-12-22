@@ -1,0 +1,498 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>冰清阁 AI 冷库运行诊断辅助工具 · 制冷实践</title><link rel="icon" href="favicon.svg">
+<meta name="description" content="勾选冷库运行异常，结合已知数据生成排查顺序、计算依据与现场核查清单，可转入设备选型和成本测算。">
+<link rel="canonical" href="https://bradyci.com/cold-room-diagnosis.html">
+<style>:root {
+  font-family: "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #162c3a;
+  background: #f3f8fa;
+  font-synthesis: none;
+  --ink: #162c3a;
+  --muted: #607782;
+  --line: #dce8ec;
+  --teal: #007b83;
+  --teal-dark: #005c64;
+  --ice: #eaf5f6;
+  --amber: #a45b13;
+  --red: #b2413d;
+  --shadow: 0 16px 40px rgba(26, 61, 73, .055);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; background: radial-gradient(circle at 82% 4%, #e5f4f5 0, transparent 27rem), #f3f8fa; }
+button, input, select, textarea { font: inherit; }
+.topbar { display: flex; align-items: center; gap: 13px; padding: 17px max(24px, calc((100vw - 1180px) / 2)); border-bottom: 1px solid rgba(157, 188, 197, .28); background: rgba(255,255,255,.75); backdrop-filter: blur(16px); }
+.brand-mark { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 13px; color: #fff; background: linear-gradient(145deg, #0a8f97, #08666e); font-weight: 800; font-size: 20px; box-shadow: 0 7px 18px rgba(0,123,131,.2); }
+.brand-copy { display: flex; flex-direction: column; gap: 3px; }
+.brand-copy strong { font-size: 13px; letter-spacing: .03em; }
+.brand-copy span { color: var(--muted); font-size: 12px; }
+.brand-copy b { margin-left: 4px; color: var(--teal); font-size: 10px; letter-spacing: .08em; }
+.connection { display: flex; align-items: center; gap: 7px; margin-left: auto; color: var(--muted); font-size: 12px; }
+.dot { width: 8px; height: 8px; border-radius: 99px; background: #b8c9cd; box-shadow: 0 0 0 3px #e8eff1; }
+.connection.ok .dot { background: #1a9b6e; box-shadow: 0 0 0 3px #ddf2e9; }
+.connection.warn .dot { background: #d98a2c; box-shadow: 0 0 0 3px #fff0d9; }
+.layout { width: min(1160px, calc(100% - 40px)); margin: 0 auto; }
+.intro { padding: 49px 0 27px; }
+.eyebrow { margin: 0 0 12px; color: var(--teal); font-size: 11px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
+h1 { margin: 0; font-size: clamp(32px, 4.7vw, 53px); line-height: 1.18; letter-spacing: -.04em; font-weight: 700; }
+h1 em { color: var(--teal); font-style: normal; }
+.lead { max-width: 685px; margin: 16px 0 0; color: var(--muted); font-size: 15px; line-height: 1.8; }
+.notice { display: flex; gap: 14px; align-items: flex-start; padding: 17px 19px; margin: 0 0 22px; border: 1px solid #d4e7e9; border-radius: 14px; background: linear-gradient(105deg, rgba(234,245,246,.94), rgba(249,252,252,.92)); }
+.notice-icon { flex: 0 0 22px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: #cfe8e9; color: var(--teal-dark); font-weight: 700; font-family: Georgia, serif; font-style: italic; }
+.notice strong { display: block; margin: 0 0 4px; font-size: 13px; }
+.notice p { margin: 0; color: #506b76; font-size: 12px; line-height: 1.65; }
+.panel { padding: 25px 27px 28px; margin: 0 0 18px; border: 1px solid var(--line); border-radius: 17px; background: rgba(255,255,255,.95); box-shadow: var(--shadow); }
+.section-heading { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 21px; }
+.step-number { display: grid; flex: 0 0 31px; width: 31px; height: 31px; place-items: center; border: 1px solid #c6e4e5; border-radius: 10px; background: #edf8f8; color: var(--teal); font-size: 11px; font-weight: 800; }
+.section-heading h2, .result-heading h2 { margin: 0; font-size: 18px; letter-spacing: -.015em; }
+.section-heading p { margin: 5px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.symptom-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.symptom-option { display: flex; align-items: center; gap: 10px; min-height: 81px; padding: 12px 11px; border: 1px solid var(--line); border-radius: 13px; background: #fff; cursor: pointer; transition: border-color .16s ease, background .16s ease, transform .16s ease; }
+.symptom-option:hover { border-color: #91c8cb; transform: translateY(-1px); }
+.symptom-option:has(input:checked) { border-color: #61afb2; background: #edf8f8; box-shadow: inset 0 0 0 1px #9cd0d2; }
+.symptom-option input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.symptom-option:focus-within { outline: 3px solid rgba(0,123,131,.17); outline-offset: 2px; }
+.symptom-icon { display: grid; flex: 0 0 30px; width: 30px; height: 30px; place-items: center; border-radius: 9px; background: #f1f6f7; color: var(--teal); font-size: 16px; font-weight: 700; }
+.symptom-option b { display: block; margin-bottom: 4px; font-size: 12px; }
+.symptom-option small { display: block; color: #758992; font-size: 10px; line-height: 1.4; }
+.field-grid { display: grid; gap: 16px 18px; }
+.three-col { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.one-col { grid-template-columns: 1fr; }
+.field { min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.field > span { display: flex; align-items: baseline; gap: 7px; min-height: 17px; color: #344f5d; font-size: 12px; font-weight: 600; }
+.field small { color: #81939a; font-size: 10px; font-weight: 400; }
+.field input, .field select, .field textarea { width: 100%; min-height: 42px; padding: 10px 11px; border: 1px solid #d7e3e7; border-radius: 9px; outline: none; color: var(--ink); background: #fff; font-size: 13px; transition: border-color .15s ease, box-shadow .15s ease; }
+.field textarea { min-height: 92px; resize: vertical; line-height: 1.6; }
+.field input::placeholder, .field textarea::placeholder { color: #acb9bd; }
+.field input:focus, .field select:focus, .field textarea:focus { border-color: #46a5a9; box-shadow: 0 0 0 3px rgba(0,123,131,.1); }
+.field-spacer { display: block; }
+.input-with-unit, .split-select { display: flex; gap: 7px; }
+.input-with-unit input { min-width: 0; }
+.input-with-unit select { flex: 0 0 92px; padding-left: 8px; }
+.split-select select { min-width: 0; }
+.split-select select:first-child { flex: .65; }
+.split-select select:last-child { flex: 1; }
+.model-row { display: flex; align-items: end; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
+.model-select { width: min(260px, 100%); }
+.button { border: 0; border-radius: 10px; padding: 12px 17px; cursor: pointer; font-size: 12px; font-weight: 700; transition: background .15s ease, transform .15s ease, box-shadow .15s ease; }
+.button:hover { transform: translateY(-1px); }
+.button:focus-visible { outline: 3px solid #8bcdd0; outline-offset: 3px; }
+.button-primary { color: #fff; background: linear-gradient(135deg, #0b8f96, #056a73); box-shadow: 0 7px 15px rgba(0,123,131,.18); }
+.button-primary:hover { background: linear-gradient(135deg, #087a82, #045760); box-shadow: 0 8px 20px rgba(0,123,131,.24); }
+.button-secondary { color: #176f75; background: #eaf5f6; border: 1px solid #cfe6e7; }
+.button-secondary:hover { background: #deeff0; }
+.model-caption { padding-bottom: 12px; color: #81939a; font-size: 10px; }
+.suggestions { margin-top: 15px; padding: 14px; border: 1px dashed #a7ced0; border-radius: 11px; background: #f7fbfb; }
+.suggestions p { margin: 0 0 10px; color: var(--muted); font-size: 11px; line-height: 1.6; }
+.suggestion-item { display: flex; gap: 9px; align-items: flex-start; margin: 8px 0; color: #37535e; font-size: 12px; }
+.suggestion-item small { display: block; margin-top: 3px; color: #71858d; font-size: 10px; }
+.warmup-fields { margin-top: 17px; padding-top: 17px; border-top: 1px solid #edf1f2; }
+.form-actions { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin: 19px 0 30px; padding: 0 2px; }
+.form-actions p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
+.results { border-color: #c9e0e3; }
+.result-heading { display: flex; justify-content: space-between; align-items: center; gap: 15px; padding-bottom: 18px; margin-bottom: 20px; border-bottom: 1px solid #edf1f2; }
+.result-heading .eyebrow { margin-bottom: 5px; }
+.status-pill { max-width: 48%; padding: 8px 12px; border-radius: 99px; background: #eef4f4; color: #48616b; font-size: 11px; font-weight: 600; text-align: center; }
+.status-pill.alert { background: #fff2e0; color: #8c4c0e; }
+.result-section { margin: 19px 0 0; }
+.result-section h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; color: #21414c; font-size: 13px; }
+.result-section h3::before { content: ""; width: 4px; height: 13px; border-radius: 3px; background: #30a1a5; }
+.result-list { margin: 0; padding-left: 20px; color: #405b65; font-size: 12px; line-height: 1.85; }
+.result-list li { padding-left: 2px; margin: 3px 0; }
+.calc-card, .cause-card { padding: 13px 14px; margin: 9px 0; border: 1px solid #e1ebed; border-radius: 11px; background: #fbfdfd; }
+.calc-card strong, .cause-card strong { display: block; color: #213e49; font-size: 12px; }
+.calc-value { margin-top: 5px; color: var(--teal-dark); font-size: 15px; font-weight: 700; }
+.calc-card small, .cause-card small { display: block; margin-top: 5px; color: #71858d; font-size: 10px; line-height: 1.6; }
+.cause-support { display: inline-block; margin-top: 7px; padding: 4px 7px; border-radius: 6px; background: #f0f4f5; color: #617781; font-size: 10px; }
+.cause-support.signalled { background: #fff2e0; color: #905113; }
+.cause-evidence { margin: 8px 0 0; color: #596f78; font-size: 11px; line-height: 1.65; }
+.priority-box { padding: 13px 15px; border: 1px solid #efd5b5; border-radius: 11px; background: #fff9f0; }
+.priority-box h3 { color: #81470d; }
+.priority-box h3::before { background: #d28b38; }
+.source-link { color: #087c82; text-decoration-thickness: 1px; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.error-list { color: #a3413d; }
+.download-row { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-top: 23px; padding-top: 17px; border-top: 1px solid #edf1f2; }
+.download-row span { color: var(--muted); font-size: 10px; line-height: 1.6; }
+footer { display: flex; justify-content: space-between; gap: 15px; padding: 18px 2px 35px; color: #82939a; font-size: 10px; }
+.loading { opacity: .65; pointer-events: none; }
+
+@media (max-width: 920px) {
+  .symptom-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .topbar { padding: 13px 18px; }
+  .brand-copy strong { font-size: 11px; }
+  .connection { max-width: 120px; font-size: 10px; text-align: right; }
+  .layout { width: min(100% - 28px, 560px); }
+  .intro { padding: 34px 0 22px; }
+  .lead { font-size: 13px; }
+  .notice { padding: 14px; }
+  .panel { padding: 19px 16px 20px; border-radius: 14px; }
+  .symptom-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .symptom-option { min-height: 72px; padding: 9px 8px; gap: 7px; }
+  .symptom-icon { flex-basis: 26px; width: 26px; height: 26px; }
+  .symptom-option b { font-size: 11px; }
+  .symptom-option small { font-size: 9px; }
+  .three-col { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px 11px; }
+  .field-spacer { display: none; }
+  .field input, .field select { min-height: 40px; padding: 9px; font-size: 12px; }
+  .field > span { align-items: flex-start; flex-direction: column; gap: 2px; min-height: 26px; font-size: 11px; }
+  .input-with-unit select { flex-basis: 76px; }
+  .split-select { flex-direction: column; }
+  .model-row { align-items: stretch; }
+  .model-select { width: 100%; }
+  .model-caption { width: 100%; padding: 0; }
+  .button-secondary { flex: 1; }
+  .form-actions, .download-row { align-items: stretch; flex-direction: column; }
+  .form-actions .button, .download-row .button { width: 100%; }
+  footer { flex-direction: column; }
+  .result-heading { align-items: flex-start; flex-direction: column; }
+  .status-pill { max-width: 100%; }
+}
+[hidden]{display:none!important}*{min-width:0}body{overflow-wrap:anywhere}.topbar{justify-content:space-between}.topbar a{color:#075d60;text-decoration:none;font-weight:600}.intro{padding:25px 0 18px}.lead{margin-top:9px}.notice{margin-bottom:16px}.section-heading{margin-bottom:13px}.button{font-size:14px;min-height:44px}.field input,.field select,.field textarea{font-size:16px;min-height:44px}.field small,.symptom-option small{color:#526a74;font-size:12px}.symptom-option b,.field>span,.section-heading p,.form-actions p,.cause-card small,.cause-evidence,.calc-card small,.result-list,.status-pill{font-size:14px;line-height:1.6}.symptom-option b{font-size:15px}.symptom-grid{gap:8px}.symptom-option{padding:10px}.form-actions{margin:14px 0}summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}summary:after{content:'＋';margin-left:auto;color:var(--teal);font-size:20px}details[open]>summary:after{content:'−'}details:not([open]) summary.section-heading{margin-bottom:0}.links,.tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0}.links a,.tools a{color:#00656c;font-weight:600;text-underline-offset:4px}.links a{font-size:14px;padding:7px 0}.tools{justify-content:space-between}.suggestions{padding:8px}.suggestions button{margin:4px}.result-section{line-height:1.6}.results{scroll-margin-top:10px}.priority-box,.error-list,#msg{color:#903908}.result-list{padding-left:18px}.calc-card small,.cause-card small{display:block;margin-top:8px;color:#48616b}#context{background:#e2f2ef;line-height:1.65}#context button{display:block;margin-top:10px}.help{line-height:1.7;color:#495e65;font-size:14px}dialog{border:none;border-radius:18px;width:min(360px,92vw);max-height:92vh;color:var(--ink);padding:16px;text-align:center;font-size:14px}dialog::backdrop{background:#102822a8}dialog .row{display:flex;align-items:center;justify-content:space-between}dialog h2{font-size:17px}dialog img{width:100%;max-height:50vh;object-fit:contain}#close{border:1px solid #cfddde;background:white;border-radius:15px;padding:10px}body:has(dialog[open]){overflow:hidden}
+@media(max-width:640px){.topbar{padding:10px 14px}.intro h1{font-size:26px}.intro{padding:18px 0 10px}.intro .eyebrow{margin-bottom:6px}.notice{padding:12px}.symptom-grid{grid-template-columns:1fr 1fr}.symptom-option:last-child{grid-column:1/-1}.symptom-option small{display:none}.symptom-option{min-height:52px;padding:7px}.symptom-option b{font-size:14px;margin:0}.field-grid.three-col{grid-template-columns:1fr 1fr}.field:has(.input-with-unit),.field:has(.split-select),.field:has(select[name=frost_pattern]),.field:has(select[name=defrost_result]){grid-column:1/-1}.split-select{flex-direction:row}.symptom-icon{flex-basis:21px;width:21px;height:24px}.form-actions{gap:6px}.section-heading{gap:9px}.section-heading h2{font-size:16px}.section-heading p{font-size:13px}.panel{padding:15px 12px}.field>span{font-size:13px}.tools .button{flex:auto}.status-pill{border-radius:12px}.result-heading{align-items:start}.intro .lead{font-size:14px}}
+@media(max-width:355px){.symptom-icon{display:none}.field-grid.three-col{grid-template-columns:1fr}}
+</style></head><body>
+<header class="topbar"><a href="index.html#refrigeration">← 制冷实践</a><button class="button button-primary consult">冰清阁微信咨询</button></header><dialog id="wechat" aria-labelledby="contact-title">
+<div class="row"><h2 id="contact-title">冰清阁 · 微信咨询</h2><button type="button" id="close">关闭</button></div>
+<a href="assets/wechat-bingqingge-contact.jpg" target="_blank" rel="noopener"><img src="assets/wechat-bingqingge-contact.jpg" alt="冰清阁微信好友二维码，点击查看原图"></a>
+<p>微信内长按识别，或保存图片后在微信扫一扫中从相册选择。电脑上可直接扫码。</p>
+<p>如需核对测算结果，可自行发送截图。页面不会自动发送数据。</p>
+</dialog>
+
+<main class="layout"><section class="intro"><p class="eyebrow">冰清阁 AI 冷库运行诊断 · 网页规则版</p><h1>冷库出了什么问题？</h1>
+<p class="lead">先选现象，就能查看排查顺序。展开下方栏目补充已有记录，结果会列出需要优先核实的线索。</p></section>
+<section class="notice"><div><strong>安全提示</strong><p>只做辅助排查。出现液击声、油位异常或保护频繁动作，请及时联系专业人员。勿自行带电拆检、操作阀门或反复复位。</p></div></section>
+<div id="context" class="panel" hidden></div>
+<form id="case-form" method="dialog" autocomplete="off">
+<section class="panel">
+        <div class="section-heading"><span class="step-number">01</span><div><h2>问题与现场描述</h2><p>可多选。描述只匹配关键词，点选建议后才会加入。</p></div></div>
+        <div class="symptom-grid">
+          <label class="symptom-option"><input type="checkbox" name="symptoms" value="slow_cooling"><span class="symptom-icon">↓</span><span><b>降温慢</b><small>拉温时间变长、达不到目标</small></span></label>
+          <label class="symptom-option"><input type="checkbox" name="symptoms" value="abnormal_frost"><span class="symptom-icon">❄</span><span><b>异常结霜</b><small>位置、分布或速度异常</small></span></label>
+          <label class="symptom-option"><input type="checkbox" name="symptoms" value="liquid_return"><span class="symptom-icon">!</span><span><b>回液风险</b><small>结霜延伸、油起泡等信号</small></span></label>
+          <label class="symptom-option"><input type="checkbox" name="symptoms" value="fast_warmup"><span class="symptom-icon">↑</span><span><b>停机回温过快</b><small>请同时填写起止温度和时长</small></span></label>
+          <label class="symptom-option"><input type="checkbox" name="symptoms" value="defrost_abnormal"><span class="symptom-icon">◷</span><span><b>化霜异常</b><small>化霜频繁、残冰或排水异常</small></span></label>
+        </div>
+        <div class="field-grid one-col">
+          <label class="field"><span>现场现象描述 <small>可选，最多 3000 字</small></span><textarea name="description" id="description" rows="2" maxlength="3000" placeholder="例如：化霜结束后盘管入口仍结冰，风机恢复后库温未明显下降……"></textarea></label>
+        </div>
+        <div id="suggestions" class="suggestions" hidden></div><div id="topmsg" role="alert"></div><button type="button" class="button button-primary" id="fast" style="width:100%;margin-top:12px">查看排查建议 ↓</button></section><details class="panel">
+        <summary class="section-heading"><span class="step-number">02</span><div><h2>冷库与负荷</h2><p>没有记录的项目请留空；留空不会由系统补值。</p></div></summary>
+        <div class="field-grid three-col">
+          <label class="field"><span>库房 / 客户名称 <small>可选</small></span><input name="site_name" type="text" maxlength="100" placeholder="例如：A 库"></label>
+          <label class="field"><span>报告日期 <small>可选</small></span><input name="report_date" id="report-date" type="date"></label>
+          <span class="field-spacer"></span>
+          <label class="field"><span>库长 <small>m</small></span><input name="length_m" type="number" step="any" inputmode="decimal" placeholder="—"></label>
+          <label class="field"><span>库宽 <small>m</small></span><input name="width_m" type="number" step="any" inputmode="decimal" placeholder="—"></label>
+          <label class="field"><span>库高 <small>m</small></span><input name="height_m" type="number" step="any" inputmode="decimal" placeholder="—"></label>
+          <label class="field"><span>当前库温 <small>°C</small></span><input name="room_temp_c" type="number" step="any" inputmode="decimal" placeholder="—"></label>
+          <label class="field"><span>目标 / 设定库温 <small>°C</small></span><input name="target_temp_c" type="number" step="any" inputmode="decimal" placeholder="—"></label>
+          <label class="field"><span>环境温度 <small>°C，可选</small></span><input name="ambient_temp_c" type="number" step="any" inputmode="decimal" placeholder="—"></label>
+          <label class="field"><span>货物类型</span><input name="cargo_type" type="text" maxlength="120" placeholder="例如：鲜果、冻品"></label>
+          <label class="field"><span>本次进货量</span><div class="input-with-unit"><input name="incoming_amount" type="number" step="any" inputmode="decimal" placeholder="—"><select name="incoming_unit" aria-label="进货量单位"><option value="kg">kg</option><option value="t">t</option><option value="箱">箱（仅记录）</option><option value="件">件（仅记录）</option><option value="托盘">托盘（仅记录）</option></select></div></label>
+          <label class="field"><span>进货时货物温度 <small>°C，可选</small></span><input name="incoming_temp_c" type="number" step="any" inputmode="decimal" placeholder="—"></label>
+        </div>
+      </details><details class="panel">
+        <summary class="section-heading"><span class="step-number">03</span><div><h2>制冷系统测量值</h2><p>仅抄录已有记录。两侧压力单位和基准必须一致。</p></div></summary>
+        <div class="field-grid three-col">
+          <label class="field"><span>压缩机完整型号</span><input name="compressor_model" type="text" maxlength="120" placeholder="按铭牌填写"></label>
+          <label class="field"><span>制冷剂</span><input name="refrigerant" type="text" maxlength="60" placeholder="例如：R404A（按铭牌/系统记录）"></label>
+          <label class="field"><span>本次运行时长 <small>从开机或上次化霜起，h</small></span><input name="runtime_hours" type="number" step="any" inputmode="decimal" placeholder="—"></label>
+          <label class="field"><span>蒸发压力</span><input name="evap_pressure" type="number" step="any" inputmode="decimal" placeholder="—"></label>
+          <label class="field"><span>冷凝压力</span><input name="cond_pressure" type="number" step="any" inputmode="decimal" placeholder="—"></label>
+          <div class="field"><span>压力单位</span><div class="split-select"><select name="pressure_unit" aria-label="压力单位"><option value="bar">bar</option><option value="MPa">MPa</option><option value="kPa">kPa</option></select><select name="pressure_kind" aria-label="压力种类"><option value="gauge">表压 (g)</option><option value="absolute">绝压 (a)</option></select></div></div>
+          <label class="field"><span>吸气温度 <small>°C</small></span><input name="suction_temp_c" type="number" step="any" inputmode="decimal" placeholder="—"></label>
+          <label class="field"><span>排气温度 <small>°C</small></span><input name="discharge_temp_c" type="number" step="any" inputmode="decimal" placeholder="—"></label>
+          <label class="field"><span>过热度 <small>K；记录测点</small></span><input name="superheat_k" type="number" step="any" inputmode="decimal" placeholder="—"></label>
+          <label class="field"><span>过冷度 <small>K</small></span><input name="subcool_k" type="number" step="any" inputmode="decimal" placeholder="—"></label>
+          <label class="field"><span>运行电流 <small>A</small></span><input name="current_a" type="number" step="any" inputmode="decimal" placeholder="—"></label>
+          <label class="field"><span>铭牌额定电流 <small>A，可选</small></span><input name="rated_current_a" type="number" step="any" inputmode="decimal" placeholder="—"></label>
+        <label class="field"><span>过热度测点</span><input type="text" name="superheat_point" maxlength="70" placeholder="如压缩机吸气口"></label></div>
+      </details><details class="panel">
+        <summary class="section-heading"><span class="step-number">04</span><div><h2>化霜、结霜与停机观察</h2><p>只记录观察结果；没有观察到请选“未知”或留空。</p></div></summary>
+        <div class="field-grid three-col">
+          <label class="field"><span>化霜间隔 <small>h；设定值或记录值</small></span><input name="defrost_interval_hours" type="number" step="any" inputmode="decimal" placeholder="—"></label>
+          <label class="field"><span>单次化霜持续时间 <small>min，可选</small></span><input name="defrost_duration_min" type="number" step="any" inputmode="decimal" placeholder="—"></label>
+          <label class="field"><span>化霜结束后盘管状态</span><select name="defrost_result"><option value="">未记录</option><option value="ice_clear">观察到盘管无明显残冰</option><option value="ice_remains">仍有冰</option><option value="unknown">未知</option></select></label>
+          <label class="field"><span>主要结霜位置 / 分布</span><select name="frost_pattern"><option value="">未记录</option><option value="coil_full">盘管大面积</option><option value="coil_inlet">盘管入口附近</option><option value="one_side">盘管单侧 / 分布不均</option><option value="suction_line">回气管</option><option value="drain">接水盘 / 排水管</option><option value="unknown">未知</option></select></label>
+          <label class="field"><span>冷风机风机状态</span><select name="fan_status"><option value="">未记录</option><option value="yes">观察正常</option><option value="no">观察异常 / 未运行</option><option value="unknown">未知</option></select></label>
+          <label class="field"><span>接水盘 / 排水观察</span><select name="drain_issue"><option value="">未记录</option><option value="yes">观察异常</option><option value="no">观察无异常</option><option value="unknown">未知</option></select></label>
+          <label class="field"><span>开门 / 门封观察</span><select name="door_issue"><option value="">未记录</option><option value="yes">频繁开门或门封观察异常</option><option value="no">观察无异常</option><option value="unknown">未知</option></select></label>
+          <label class="field"><span>保温层 / 板缝观察</span><select name="insulation_issue"><option value="">未记录</option><option value="yes">观察异常</option><option value="no">观察无异常</option><option value="unknown">未知</option></select></label>
+          <label class="field"><span>控制器化霜记录观察</span><select name="defrost_controller_issue"><option value="">未记录</option><option value="yes">记录/提示异常</option><option value="no">观察无异常</option><option value="unknown">未知</option></select></label>
+          <label class="field"><span>油位 / 油起泡观察</span><select name="oil_foaming"><option value="">未记录</option><option value="yes">观察异常或启动时明显起泡</option><option value="no">观察无异常</option><option value="unknown">未知</option></select></label>
+          <label class="field"><span>液击 / 异常撞击声观察</span><select name="liquid_slugging"><option value="">未记录</option><option value="yes">观察到</option><option value="no">未观察到</option><option value="unknown">未知</option></select></label>
+          <label class="field"><span>油压保护动作观察</span><select name="oil_pressure_trip"><option value="">未记录</option><option value="yes">有动作记录</option><option value="no">无动作记录</option><option value="unknown">未知</option></select></label>
+          <label class="field"><span>回气管结霜延伸至压缩机</span><select name="frost_to_compressor"><option value="">未记录</option><option value="yes">观察到</option><option value="no">未观察到</option><option value="unknown">未知</option></select></label>
+        </div>
+        <div class="field-grid three-col warmup-fields">
+          <label class="field"><span>停机起始库温 <small>°C</small></span><input name="off_temp_start_c" type="number" step="any" inputmode="decimal" placeholder="—"></label>
+          <label class="field"><span>停机结束库温 <small>°C</small></span><input name="off_temp_end_c" type="number" step="any" inputmode="decimal" placeholder="—"></label>
+          <label class="field"><span>准确停机时长 <small>h</small></span><input name="off_hours" type="number" step="any" inputmode="decimal" placeholder="—"></label>
+        </div>
+      </details><details class="panel"><summary class="section-heading"><span class="step-number">05</span><div><h2>运行成本测算参数</h2><p>可选。仅填写实测平均输入功率和全天累计时长。</p></div></summary>
+<div class="field-grid three-col"><label class="field"><span>压缩机合计输入 (kW)</span><input name="actual_kw" min="0" type="number" inputmode="decimal" step="any"></label>
+<label class="field"><span>累计运行 (小时/日)</span><input name="daily_hours" type="number" inputmode="decimal" min="0" max="24" step="any"></label></div>
+<p class="help">填写任一项将开始新的用电测算。留空可带回原选型或原用电基准。本次连续运行时长不代替全天时长，电流不换算为功率。</p></details>
+<div id="msg" role="alert"></div><div class="form-actions"><p>排查由浏览器内规则完成，不上传描述和报告。修改数据后请重新生成。</p><button type="submit" class="button button-primary">生成排查建议</button><button type="button" id="clear" class="button button-secondary">清空记录</button></div></form><section class="results panel" id="results" aria-live="polite" hidden>
+      <div class="result-heading"><div><p class="eyebrow">规则引擎输出</p><h2>诊断辅助报告</h2></div><div id="result-status" class="status-pill"></div></div>
+      <p id="summary"></p><p class="help">以下检测与检修由具备资质的人员按厂家资料执行。不可凭报告确定故障、决定继续运行或复位。</p><button type="button" class="button button-primary consult">微信咨询冰清阁</button><div id="result-content"></div>
+      <div class="download-row"><span>报告只包含录入事实、明确计算和待核实建议。</span><button type="button" id="download-button" class="button button-primary">下载排查报告 (.txt)</button></div>
+    </section>
+
+    <section class="panel"><h2>继续核算</h2><p class="help">选型可带入库房尺寸、目标库温与支持的制冷剂。跨页只在当前标签临时传递必要参数，离开前请保存报告。</p><div class="tools"><button type="button" class="button button-secondary toPick">带入设备选型</button><button type="button" class="button button-secondary toCost">测算运行成本</button><button type="button" class="button button-primary consult">冰清阁微信咨询</button></div></section><footer>四川冰清阁制冷科技有限公司 · 仅供辅助排查</footer></main><script>const form = document.getElementById("case-form");
+const resultPanel = document.getElementById("results");
+let lastData = null;
+
+function todayLocal() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+document.getElementById("report-date").value = todayLocal();
+
+function make(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function collectForm() {
+  const data = {};
+  for (const [key, value] of new FormData(form).entries()) {
+    if (key === "symptoms") continue;
+    const element = form.elements.namedItem(key);
+    const isNumber = element && element.type === "number";
+    data[key] = isNumber ? (value.trim() === "" ? null : Number(value)) : value;
+  }
+  data.symptoms = [...form.querySelectorAll('input[name="symptoms"]:checked')].map(el => el.value);
+  return data;
+}
+
+function addListSection(parent, title, items, className = "") {
+  const section = make("section", `result-section ${className}`.trim());
+  section.append(make("h3", "", title));
+  const ul = make("ul", "result-list");
+  for (const item of items) ul.append(make("li", "", item));
+  if (!items.length) ul.append(make("li", "", "无录入内容。"));
+  section.append(ul);
+  parent.append(section);
+}
+
+function renderResult(result) {
+  const content = document.getElementById("result-content");
+  content.replaceChildren();
+  const status = document.getElementById("result-status");
+  status.textContent = result.status;
+  status.className = `status-pill${result.priority_signals.length ? " alert" : ""}`;
+
+  if (result.input_errors.length) addListSection(content, "录入校验", result.input_errors, "error-list");
+  addListSection(content, "已知事实（用户录入，未经现场核实）", result.facts.map(x => `${x.label}：${x.value} · ${x.source}`));
+
+  const calculations = make("section", "result-section");
+  calculations.append(make("h3", "", "计算结果（公式可追溯）"));
+  if (!result.calculations.length) calculations.append(make("p", "result-list", "当前录入不足以产生计算结果。"));
+  for (const item of result.calculations) {
+    const card = make("div", "calc-card");
+    card.append(make("strong", "", item.label));
+    card.append(make("div", "calc-value", item.value));
+    card.append(make("small", "", `公式：${item.formula}。${item.note}`));
+    calculations.append(card);
+  }
+  content.append(calculations);
+
+  if (result.priority_signals.length) {
+    const box = make("section", "result-section priority-box");
+    box.append(make("h3", "", "需要优先现场核验的信号"));
+    const ul = make("ul", "result-list");
+    for (const signal of result.priority_signals) ul.append(make("li", "", `${signal.symptom}：${signal.message}`));
+    box.append(ul);
+    content.append(box);
+  }
+
+  const causes = make("section", "result-section");
+  causes.append(make("h3", "", "可能原因与核查依据"));
+  if (!result.candidate_causes.length) causes.append(make("p", "result-list", "未选择问题类型，没有生成候选原因。"));
+  for (const item of result.candidate_causes) {
+    const card = make("article", "cause-card");
+    card.append(make("strong", "", item.cause));
+    const badge = make("span", `cause-support${item.support.startsWith("有相关") ? " signalled" : ""}`, item.support);
+    card.append(badge);
+    const evidence = make("p", "cause-evidence", `依据：${item.evidence.join("；")}`);
+    card.append(evidence);
+    card.append(make("small", "", `专业人员核查：${item.checks.join("；")}`));
+    causes.append(card);
+  }
+  content.append(causes);
+
+  addListSection(content, "故障排查顺序", result.troubleshooting_order.map((x, i) => `${i + 1}. ${x.step} ${x.why}`));
+  addListSection(content, "建议由专业人员检测", result.recommended_measurements);
+  addListSection(content, "待确认参数", result.pending_parameters);
+
+  const sources = make("section", "result-section");
+  sources.append(make("h3", "", "规则依据"));
+  const ul = make("ul", "result-list");
+  for (const source of result.source_catalog) {
+    const li = make("li", "");
+    li.append(document.createTextNode(`${source.title} · 适用边界：${source.scope} `));
+    const link = make("a", "source-link", "查看原始资料");
+    link.href = source.url;
+    link.target = "_blank";
+    link.rel = "noreferrer";
+    li.append(link);
+    ul.append(li);
+  }
+  sources.append(ul);
+  content.append(sources);
+
+  const limit = make("p", "cause-evidence", result.scope_note);
+  content.append(limit);
+  resultPanel.hidden = false;
+  resultPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+
+const rules={"version":"冰清阁冷库运行诊断辅助工具 V0.1","rule_revision":"2026-12-03","scope_note":"规则只生成可核查的候选原因与检测顺序。压力、电流、排气温度、过热度和过冷度不采用跨机型固定正常区间；必须结合制冷剂、完整压缩机型号、运行工况、测点与厂家资料。","safety_note":"本工具只提供诊断辅助，不连接控制器，不发送启停、阀门、化霜或参数修改命令。涉及带电测量、制冷剂回收/充注、压力部件、拆机和电气保护时，必须由具备资质的现场人员按设备厂家的服务资料及适用安全规范处理。若出现液击声、明显油起泡/油位异常、保护器反复动作等信号，应将其作为需要及时现场核验的风险信号，不把本工具输出当作继续运行或复位设备的指令。","sources":[{"id":"copeland_ae22_1182_r26","title":"Copeland AE22-1182 R26, Liquid Refrigerant Control in Refrigeration and Air Conditioning Systems, June 2024","url":"https://webapps.copeland.com/online-product-information/Publication/LaunchPDF?Index=AEB&PDF=1182","scope":"液态制冷剂进入压缩机、油稀释、蒸发器/风机/膨胀阀相关风险、停机迁移及化霜后回液等排查方向。手册中的数值建议和保护措施仅适用于其指定 Copeland 机型/应用，不作为通用阈值。"},{"id":"danfoss_cold_room_fault_diagnosis","title":"Danfoss, Troubleshoot Cold Room Faults / Diagnosis Guide","url":"https://www.danfoss.com/en-gb/industries/food-and-beverage/dcs/cold-rooms/system-design-component-selection/application-vertical-market-sizing/troubleshooting-fault-diagnosis/","scope":"冷库温度偏高、蒸发器结霜、风量、门开启/密封、化霜和制冷剂供给的并列排查方向；不能由症状单独判定零件故障。"},{"id":"danfoss_reftools_iced_evaporator","title":"Danfoss Ref Tools, Evaporator completely or partly iced up","url":"https://reftools.danfoss.com/en/tools/cooling/troubleshooter/system-areas/low-pressure/room-conditions/room-temperature-too-high/evaporator-completely-or-partly-iced-up/","scope":"蒸发器完全或部分结冰时，先核实化霜与盘管状态。"}],"field_labels":{"frost_to_compressor":"结霜延伸至压缩机","oil_foaming":"油位异常或启动时明显起泡","liquid_slugging":"液击/异常撞击声","oil_pressure_trip":"油压保护动作","fan_status":"冷风机风机状态","door_issue":"频繁开门或门封异常","drain_issue":"接水盘/排水异常","insulation_issue":"保温层/门封观察异常","defrost_result":"化霜结束后仍有冰","frost_pattern":"盘管/管路结霜分布"},"candidate_causes":[{"id":"slow_load","symptom":"slow_cooling","cause":"入库货物热负荷或入库节奏可能超过当前可用制冷能力","evidence_conditions":[{"field":"incoming_amount","operator":"gt","value":0,"message":"已录入本次进货量；须结合货物初温、种类、预冷/冻结要求和设计冷量核算负荷。"},{"field":"incoming_temp_c","operator":"gt_field","other_field":"target_temp_c","message":"录入的进货温度高于目标库温；这只说明存在待核算的货物热负荷。"}],"checks":["记录每批货物种类、质量、入库温度和入库时段；按货物热物性与目标时间核算负荷。","核对压缩机在实际蒸发/冷凝工况下的厂家能力数据。"],"source_ids":["danfoss_cold_room_fault_diagnosis"]},{"id":"slow_airflow","symptom":"slow_cooling","cause":"蒸发器换热或库内气流组织可能受限","evidence_conditions":[{"field":"fan_status","operator":"equals","value":"no","message":"用户记录冷风机风机未正常运行。"},{"field":"frost_pattern","operator":"equals","value":"coil_full","message":"用户记录盘管大面积结霜/结冰。"}],"checks":["核对风机实际转动、风向、风量、回/送风是否短路及货物堆放间距。","查看盘管迎风面是否被冰、污物或包装遮挡。"],"source_ids":["danfoss_cold_room_fault_diagnosis","danfoss_reftools_iced_evaporator"]},{"id":"slow_infiltration","symptom":"slow_cooling","cause":"开门渗入热湿空气或门体密封可能增加热湿负荷","evidence_conditions":[{"field":"door_issue","operator":"equals","value":"yes","message":"用户记录频繁开门或门封观察异常。"}],"checks":["记录开门次数/时长，目视检查门封、门帘和闭门情况。","核查进出货时段与库温变化是否同步。"],"source_ids":["danfoss_cold_room_fault_diagnosis"]},{"id":"slow_control_or_capacity","symptom":"slow_cooling","cause":"控制设定、传感器代表性、制冷剂供给或设备能力匹配需要核查","checks":["复核温控器设定、传感器位置/校准、报警和压缩机实际运行时长。","在稳定工况同步记录压力、温度、过热度、过冷度和电流，并按该制冷剂及压缩机型号的厂家资料对照。"],"source_ids":["danfoss_cold_room_fault_diagnosis"]},{"id":"frost_defrost","symptom":"abnormal_frost","cause":"化霜终止、化霜时序或排水环节可能未完成","evidence_conditions":[{"field":"defrost_result","operator":"equals","value":"ice_remains","message":"用户记录化霜结束后仍有冰。"},{"field":"drain_issue","operator":"equals","value":"yes","message":"用户记录接水盘或排水存在异常。"}],"checks":["读取控制器化霜开始/终止原因、终止传感器温度与最大化霜时间记录。","核查加热方式、接水盘/排水管及排水加热（如有）是否完成融水和排水。"],"source_ids":["danfoss_cold_room_fault_diagnosis","danfoss_reftools_iced_evaporator"]},{"id":"frost_airflow","symptom":"abnormal_frost","cause":"风量不足、盘管污堵或货物/风道遮挡可能造成结霜分布异常","evidence_conditions":[{"field":"fan_status","operator":"equals","value":"no","message":"用户记录冷风机风机未正常运行。"},{"field":"frost_pattern","operator":"equals","value":"one_side","message":"用户记录盘管结霜分布不均。"}],"checks":["确认风机转向/运行、盘管清洁程度、回风通道及货物堆放。","记录盘管各回路/迎风面结霜分布照片，注明化霜前后时点。"],"source_ids":["danfoss_cold_room_fault_diagnosis"]},{"id":"frost_moisture","symptom":"abnormal_frost","cause":"空气湿气渗入或货物带入水分可能增加结霜量","evidence_conditions":[{"field":"door_issue","operator":"equals","value":"yes","message":"用户记录频繁开门或门封观察异常。"}],"checks":["复核门封、门帘、入库货物包装/表面水分及库内湿负荷来源。","对比开门/进货时段和结霜出现时间。"],"source_ids":["danfoss_cold_room_fault_diagnosis"]},{"id":"frost_feed_distribution","symptom":"abnormal_frost","cause":"制冷剂分配、膨胀阀控制或系统工况可能导致局部结霜差异","evidence_conditions":[{"field":"frost_pattern","operator":"equals","value":"coil_inlet","message":"用户记录结霜集中在盘管入口附近。"},{"field":"frost_pattern","operator":"equals","value":"one_side","message":"用户记录盘管结霜分布不均。"}],"checks":["同步记录各回路结霜、蒸发压力、过热度和阀前液体状态。","确认阀型号/设定与分液器/过滤器状态，具体检查依据厂家资料。"],"source_ids":["copeland_ae22_1182_r26","danfoss_cold_room_fault_diagnosis"]},{"id":"return_liquid_observation","symptom":"liquid_return","cause":"运行回液或停机迁移风险需要优先核实","liquid_sign_group":["frost_to_compressor","oil_foaming","liquid_slugging","oil_pressure_trip"],"evidence_conditions":[{"field":"superheat_k","operator":"lte","value":0,"message":"过热度录入值 ≤ 0 K；稳定的吸气过热蒸气状态与该读数不相容，须先核对测点、仪表和工况，也可能提示液体风险。该读数单独不能确认回液。"}],"checks":["记录过热度测点是在蒸发器出口还是压缩机吸气口，复核压力/温度传感器和夹持位置。","观察压缩机油位、起泡、回气管结霜范围及异常声响，并记录发生在运行、启动、停机或化霜后的哪个时段。","按完整压缩机型号及制冷剂核对厂家允许过热度、油品和液体控制要求。"],"source_ids":["copeland_ae22_1182_r26"]},{"id":"return_valve_airflow","symptom":"liquid_return","cause":"蒸发器供液控制、风量或盘管结冰可能导致液体未充分蒸发","evidence_conditions":[{"field":"fan_status","operator":"equals","value":"no","message":"用户记录冷风机风机未正常运行。"},{"field":"defrost_result","operator":"equals","value":"ice_remains","message":"用户记录化霜后仍有冰。"}],"checks":["核查风机/盘管状态以及膨胀阀感温包、过热度设置和供液状态。","按厂家规程观察运行和启动阶段回液信号；不凭单次压力读数调整阀门。"],"source_ids":["copeland_ae22_1182_r26"]},{"id":"return_offcycle_migration","symptom":"liquid_return","cause":"停机或化霜期间制冷剂迁移/冷凝可能需要核查","evidence_conditions":[{"field":"defrost_result","operator":"equals","value":"ice_remains","message":"用户记录化霜结束后仍有冰，需核对化霜前后液态制冷剂控制与回油/保护记录。"}],"checks":["核对停机、化霜和重新启动前后的压力、油位和保护器记录。","确认系统是否按设计配置泵降、曲轴箱加热器/吸气储液器等液体控制措施，不以本工具建议改造或调整。"],"source_ids":["copeland_ae22_1182_r26"]},{"id":"warmup_measurement","symptom":"fast_warmup","cause":"温度探头位置、校准或记录时间间隔可能影响回温速率观察","checks":["复核记录时钟、测点位置、探头校准和库温记录频率。","比较停机前后的同一测点，不将门边/送风口瞬时温度当作整库代表温度。"],"source_ids":["danfoss_cold_room_fault_diagnosis"]},{"id":"warmup_infiltration","symptom":"fast_warmup","cause":"停机时段的开门、门封或环境热湿负荷可能影响回温","evidence_conditions":[{"field":"door_issue","operator":"equals","value":"yes","message":"用户记录停机时段有频繁开门或门封异常。"},{"field":"insulation_issue","operator":"equals","value":"yes","message":"用户记录保温层或门封观察异常。"}],"checks":["对照环境温度、门开启时段、货物热状态和回温曲线。","目视检查门封、门框、板缝及穿墙管线周边。"],"source_ids":["danfoss_cold_room_fault_diagnosis"]},{"id":"warmup_thermal_load","symptom":"fast_warmup","cause":"库内货物热容量、进货热量或设备停机时长可能解释部分温度变化","checks":["记录停机前货物种类、质量、初温和位置，以及停止制冷的原因/持续时长。","以相同负荷和环境条件的历史曲线作对比；没有基线时不判定回温是否过快。"],"source_ids":["danfoss_cold_room_fault_diagnosis"]},{"id":"defrost_control","symptom":"defrost_abnormal","cause":"化霜计划、终止传感器或控制逻辑需要核实","evidence_conditions":[{"field":"defrost_result","operator":"equals","value":"ice_remains","message":"用户记录化霜结束后盘管仍有冰。"},{"field":"defrost_controller_issue","operator":"equals","value":"yes","message":"用户记录控制器化霜记录/提示异常。"}],"checks":["导出控制器化霜开始/终止时间、终止原因、盘管传感器读数和报警。","与该冷风机/控制器厂家设定核对化霜方式、最大持续时间和终止温度。"],"source_ids":["danfoss_cold_room_fault_diagnosis"]},{"id":"defrost_heater","symptom":"defrost_abnormal","cause":"电热化霜回路或热气化霜阀路的实际工作状态需要核实","evidence_conditions":[{"field":"defrost_result","operator":"equals","value":"ice_remains","message":"用户记录化霜结束后仍有冰。"}],"checks":["确认系统实际采用的化霜方式，再按厂家程序检查对应加热回路/阀路和保护。","检查由具备资质的人员执行；本程序不指导带电拆检或阀门操作。"],"source_ids":["danfoss_cold_room_fault_diagnosis"]},{"id":"defrost_drain_fan","symptom":"defrost_abnormal","cause":"接水盘/排水或化霜后的风机延时逻辑可能需要核实","evidence_conditions":[{"field":"drain_issue","operator":"equals","value":"yes","message":"用户记录排水/接水盘异常。"}],"checks":["查看化霜融水是否及时排出、排水管/接水盘是否再冻结。","核对风机恢复时序与盘管温度终止条件。"],"source_ids":["danfoss_cold_room_fault_diagnosis"]}],"troubleshooting_order":[{"symptoms":["slow_cooling","abnormal_frost","liquid_return","fast_warmup","defrost_abnormal"],"step":"确认问题现象、时间段和测量可信度","why":"记录开始时间、库温曲线、探头位置/校准、压力单位与测点，并核对问题发生在运行、停机、启动或化霜阶段。"},{"symptoms":["slow_cooling","abnormal_frost","fast_warmup"],"step":"先核对负荷、库门和空气侧情况","why":"记录进货种类/质量/初温、开门、环境温度、送回风通道、风机及盘管状态，避免把负荷或风量问题误判为压缩机故障。"},{"symptoms":["abnormal_frost","defrost_abnormal","liquid_return"],"step":"按时序核对化霜前、化霜中、化霜后的状态","why":"记录起止时刻、终止原因、盘管残冰、排水、风机恢复与重新启动表现；液体风险可能与停机/化霜时段有关。"},{"symptoms":["slow_cooling","abnormal_frost","liquid_return","defrost_abnormal"],"step":"在稳定工况下同步测量制冷回路参数","why":"同一时刻记录蒸发/冷凝压力、吸/排气温度、过热度、过冷度和测量点；记录仪表、运行负荷和制冷剂。"},{"symptoms":["slow_cooling","liquid_return","defrost_abnormal"],"step":"按完整型号和制冷剂核对厂家运行资料及电气数据","why":"核对压缩机允许运行包络、排气温度、电流、过热度要求与保护器设置；不使用通用硬阈值替代厂家数据。"},{"symptoms":["slow_cooling","abnormal_frost","liquid_return","fast_warmup","defrost_abnormal"],"step":"由现场专业人员根据已确认的测量结果安排部件级检测","why":"进一步验证传感器、风机、阀件、化霜/排水、电气保护和制冷剂回路；操作应依设备厂家服务资料与安全规程执行。"}],"recommended_measurements":{"slow_cooling":["连续记录当前库温、目标温度、环境温度及压缩机运行/停机状态，并标注每次进货和开门时点。","记录货物类型、质量、进货温度及其预冷/冻结要求；获取该工况下压缩机厂家性能数据。","同步记录蒸发/冷凝压力、吸/排气温度、过热度、过冷度和电流；核对测点和仪表。"],"abnormal_frost":["拍摄化霜前/后盘管结霜位置全景及近照，记录出现时间和是否覆盖全盘管。","记录风机状态、盘管空气通道、化霜终止记录、排水/接水盘状态及门开启情况。","同步记录压力、过热度、过冷度与阀前后状态，并按系统图核对回路分配。"],"liquid_return":["记录过热度测量位置，测量压缩机吸气口处的压力与管温；核对制冷剂和仪表。","观察并记录结霜是否到达压缩机、油位/起泡、异常声响、油压保护及发生阶段。","获取完整压缩机型号、厂家运行包络、允许过热度/排气温度和液体控制资料。"],"fast_warmup":["记录停机起始/结束库温、准确时长、测点位置和环境温度，形成温度—时间曲线。","记录停机时货物质量/初温、门开启、停机原因和设备状态。","检查门封、板缝与传感器代表性；用相同负荷/环境下的历史数据作比较。"],"defrost_abnormal":["导出控制器化霜计划、启动/终止时间、终止原因和盘管终止传感器读数。","记录化霜方式、持续时间、化霜后残冰、风机恢复时序、排水及接水盘状态。","按设备厂家文件核对终止条件与保护，不套用其他机型的通用分钟数或温度阈值。"]}},labels=[["site_name","库房/客户名称",null],["length_m","库长","m"],["width_m","库宽","m"],["height_m","库高","m"],["room_temp_c","当前库温","°C"],["target_temp_c","目标库温","°C"],["ambient_temp_c","环境温度","°C"],["cargo_type","货物类型",null],["incoming_amount","进货量",null],["incoming_temp_c","进货温度","°C"],["compressor_model","压缩机型号",null],["refrigerant","制冷剂",null],["evap_pressure","蒸发压力",null],["cond_pressure","冷凝压力",null],["suction_temp_c","吸气温度","°C"],["discharge_temp_c","排气温度","°C"],["superheat_k","过热度","K"],["subcool_k","过冷度","K"],["current_a","运行电流","A"],["rated_current_a","铭牌额定电流","A"],["runtime_hours","本次运行时长","h"],["defrost_interval_hours","化霜间隔（设定/记录）","h"],["defrost_duration_min","化霜持续时间","min"],["frost_pattern","结霜分布",null],["defrost_result","化霜后状态",null],["door_issue","开门/门封观察",null],["fan_status","冷风机风机观察",null],["drain_issue","排水/接水盘观察",null],["insulation_issue","保温/板缝观察",null],["defrost_controller_issue","控制器化霜记录观察",null],["oil_foaming","油位/油起泡观察",null],["liquid_slugging","液击/异常撞击声观察",null],["oil_pressure_trip","油压保护动作观察",null],["frost_to_compressor","结霜延伸至压缩机观察",null],["description","现场现象描述",null],["superheat_point","过热度测点",null],["off_temp_start_c","停机起始库温","°C"],["off_temp_end_c","停机结束库温","°C"],["off_hours","停机时长","h"],["actual_kw","压缩机实测平均输入功率","kW"],["daily_hours","压缩机日累计运行时长","h"]],values={"incoming_unit":{"kg":"kg","t":"t","箱":"箱（仅记录）","件":"件（仅记录）","托盘":"托盘（仅记录）"},"frost_pattern":{"coil_full":"盘管大面积","coil_inlet":"盘管入口附近","one_side":"盘管单侧/分布不均","suction_line":"回气管","drain":"接水盘/排水管","unknown":"未知"},"defrost_result":{"ice_clear":"观察到盘管无明显残冰","ice_remains":"仍有冰","unknown":"未知"},"fan_status":{"yes":"观察正常","no":"观察异常/未运行","unknown":"未知"},"drain_issue":{"yes":"观察异常","no":"观察无异常","unknown":"未知"},"door_issue":{"yes":"频繁开门或门封观察异常","no":"观察无异常","unknown":"未知"},"insulation_issue":{"yes":"保温层/板缝观察异常","no":"观察无异常","unknown":"未知"},"defrost_controller_issue":{"yes":"控制器记录/提示异常","no":"观察无异常","unknown":"未知"},"oil_foaming":{"yes":"油位异常或启动时明显起泡","no":"观察无异常","unknown":"未知"},"liquid_slugging":{"yes":"观察到液击/异常撞击声","no":"未观察到","unknown":"未知"},"oil_pressure_trip":{"yes":"有动作记录","no":"无动作记录","unknown":"未知"},"frost_to_compressor":{"yes":"观察到结霜延伸至压缩机","no":"未观察到","unknown":"未知"}},symptoms={"slow_cooling":"降温慢","abnormal_frost":"异常结霜","liquid_return":"回液风险","fast_warmup":"停机回温过快","defrost_abnormal":"化霜异常"};
+function diagnose(d){
+ const selected=d.symptoms,has=k=>selected.includes(k),pending=[],calcs=[],errors=[],facts=[],signals=[],causes=[];
+ const fmt=(v,digits=2)=>Number(v.toFixed(digits)).toString();
+ const calc=(label,value,formula,note)=>calcs.push({label,value,formula,note});
+ const all=(...a)=>a.every(Number.isFinite);
+ const {length_m:L,width_m:W,height_m:H,room_temp_c:t,target_temp_c:g,evap_pressure:lo,cond_pressure:hi,off_temp_start_c:a,off_temp_end_c:b,off_hours:h,runtime_hours:r,defrost_interval_hours:i,current_a:c,rated_current_a:n,suction_temp_c:s,discharge_temp_c:o}=d;
+ const u=d.pressure_unit||'bar',kind=d.pressure_kind||'gauge';
+ for(const [k,label,unit] of labels){
+  if(d[k]==null||d[k]==='')continue;
+  let suffix=k==='incoming_amount'?d.incoming_unit:k.endsWith('_pressure')?u+(kind==='gauge'?'(g)':'(a)'):unit;
+  facts.push({label,value:(values[k]?.[d[k]]??d[k])+(suffix?' '+suffix:''),source:'用户录入，未经现场核实'})
+ }
+ const pressure=v=>all(v)?v*({bar:1,MPa:10,kPa:.01}[u])+(kind==='gauge'?1.01325:0):null;
+ const low=pressure(lo),high=pressure(hi);
+ for(const [k,v] of [['蒸发',low],['冷凝',high]]){
+  if(v===null)continue;
+  if(!(v>0)){errors.push(k+'侧绝对压力必须大于 0，请核对单位和压力基准。');continue}
+  calc(k+'侧换算绝对压力',fmt(v,3)+' bar(a)',kind==='gauge'?'表压换算为 bar 后加 1.01325':'绝压换算为 bar','表压换算按标准大气压，未修正海拔。')
+ }
+ if(low>0&&high>0){
+  if(high<low)errors.push('冷凝侧绝对压力低于蒸发侧，请核对测点和读数。未计算压力比。');
+  else calc('绝对压力比（冷凝侧 / 蒸发侧）',fmt(high/low,3),fmt(high,3)+' ÷ '+fmt(low,3),'仅为算术比较，不能据此判断是否在运行包络内。')
+ }
+ if(all(L,W,H)&&Math.min(L,W,H)>0)calc('几何库容',fmt(L*W*H)+' m³',L+' × '+W+' × '+H,'未扣除设备和货物。');
+ else if([L,W,H].some(Number.isFinite))pending.push('请补齐有效的库长、宽、高。');
+ if(all(t,g))calc('当前库温与目标温度差',fmt(t-g)+' °C',t+' − ('+g+')','单点温差不能确定降温速度。');
+ else if(has('slow_cooling'))pending.push('请记录当前库温、目标库温和随时间变化的趋势。');
+ if(d.incoming_amount>0&&all(d.incoming_temp_c,g)&&d.incoming_temp_c>g)pending.push('需结合货物热物性、是否冻结或预冷及设计冷量核算货物热负荷。');
+ if(all(s,o))calc('排气温度与吸气温度差',fmt(o-s)+' °C',o+' − ('+s+')','仅为测点温差。');
+ if(all(c,n)&&n>0&&c>=0)calc('实测电流相对铭牌电流差值',fmt((c-n)/n*100,1)+'%', '('+c+' − '+n+') ÷ '+n+' × 100%','未校核负载、电压、相别和测点，不能换算耗电量。');
+ else if(all(c))pending.push('请核对铭牌额定电流、电压、相别、测量位置和负载状态。');
+ if(all(a,b,h)&&h>0)calc('停机温度变化与平均变化率',fmt(b-a)+' °C；'+fmt((b-a)/h)+' °C/h','('+b+' − ('+a+')) ÷ '+h+' h','没有同工况基线，不判定回温过快。');
+ else if(has('fast_warmup'))pending.push('请补齐停机起止温度和准确停机时长。');
+ if(i>0&&r>i)calc('本次运行时长 / 录入化霜间隔',fmt(r/i),r+' h ÷ '+i+' h','仅用于对照计划，不能推断实际化霜次数。');
+ if(has('liquid_return')&&(!all(d.superheat_k)||!d.superheat_point))pending.push('请核对过热度及测点，并对照该机型的厂家要求。');
+ if(has('defrost_abnormal')){
+  if(!i)pending.push('请记录化霜间隔和控制器终止逻辑。');
+  if(!d.defrost_result||d.defrost_result==='unknown')pending.push('请记录化霜后残冰与排水情况。')
+ }
+ if(has('abnormal_frost')&&(!d.frost_pattern||d.frost_pattern==='unknown'))pending.push('请记录结霜分布、出现时机和化霜后变化。');
+ if(has('fast_warmup')&&!all(d.ambient_temp_c))pending.push('请补充停机期间环境温度。');
+ if(!d.refrigerant)pending.push('缺少制冷剂名称，不能选用对应的压力与温度关系。');
+ if(!d.compressor_model)pending.push('请核对压缩机完整型号和厂家运行范围。');
+ if(!pending.length)pending.push('请核对传感器校准、测点、设备铭牌及相同负荷下的历史趋势。');
+ for(const rule of rules.candidate_causes.filter(x=>has(x.symptom))){
+  const evidence=[];
+  for(const z of rule.evidence_conditions||[]){
+   const v=d[z.field],w=d[z.other_field];
+   if(z.operator==='equals'?v===z.value:z.operator==='gt_field'?all(v,w)&&v>w:z.operator==='lte'?all(v)&&v<=z.value:z.operator==='gt'&&all(v)&&v>z.value)evidence.push(z.message)
+  }
+  const flags=(rule.liquid_sign_group||[]).filter(k=>d[k]==='yes').map(k=>rules.field_labels[k]);
+  if(flags.length)evidence.push('需优先核验：'+flags.join('、'));
+  if(evidence.length)signals.push({id:rule.id,symptom:symptoms[rule.symptom],message:evidence.join('；')});
+  causes.push({...rule,support:evidence.length?'有相关录入信号，仍需现场核验':'通用排查方向，尚未证实',evidence:evidence.length?evidence:['仅根据所选现象列出。']})
+ }
+ if(!has('liquid_return')&&['liquid_slugging','oil_pressure_trip','oil_foaming','frost_to_compressor'].some(k=>d[k]==='yes'))signals.unshift({symptom:'风险提示',message:'已记录异常信号，请及时联系专业人员核验，并补充回液风险排查。'});
+ return {status:errors.length?'录入值需复核':signals.length?'存在需优先核验的信号，故障待确认':'故障待确认，请现场核实',input_errors:errors,facts,calculations:calcs,priority_signals:signals,candidate_causes:causes.sort((a,b)=>Number(b.support.startsWith('有'))-Number(a.support.startsWith('有'))),troubleshooting_order:rules.troubleshooting_order.filter(x=>x.symptoms.some(has)),recommended_measurements:[...new Set(selected.flatMap(k=>rules.recommended_measurements[k]))],pending_parameters:pending,scope_note:rules.scope_note,source_catalog:rules.sources,no_definitive_conclusion:true};
+}
+function transfer(page,fields){
+ try{
+  sessionStorage.setItem('bqg.bridge',JSON.stringify({page,fields,stamp:Date.now()}));
+  location.assign(page+'#transfer');
+ }catch{alert('请允许浏览器临时会话存储，或直接打开目标工具手填参数。')}
+}
+function receive(page){
+ if(location.hash!=='#transfer')return null;
+ try{
+  const k='bqg.bridge',p=JSON.parse(sessionStorage.getItem(k));sessionStorage.removeItem(k);
+  history.replaceState(null,'',location.pathname);
+  if(p?.page===page&&Math.abs(Date.now()-p.stamp)<600000&&p.fields&&typeof p.fields==='object')return p.fields;
+ }catch{}
+ alert('上次传递已失效，请重新带入参数。');return null;
+}
+const el=id=>document.getElementById(id),field=k=>form.elements.namedItem(k);
+for(const k of ['length_m','width_m','height_m','off_hours','rated_current_a','defrost_interval_hours'])field(k).min='0.000001';
+for(const k of ['current_a','incoming_amount','runtime_hours','defrost_duration_min'])field(k).min=0;
+for(const input of form.querySelectorAll('input[type=number]')){
+ input.max ||= '1000000000';input.min ||= '-1000000000';
+ if(+input.min<0)input.removeAttribute('inputmode');
+}
+for(const x of form.querySelectorAll('input,select'))x.oninvalid=()=>{if(x.closest('details'))x.closest('details').open=true};
+const box=el('suggestions');
+el('description').oninput=()=>{
+ const text=el('description').value;box.replaceChildren();
+ const checks={slow_cooling:/降温慢|降不下|不制冷|温度下不|达不到/,abnormal_frost:/结霜|结冰|霜厚|挂冰/,liquid_return:/回液|液击|油起泡|撞击声/,fast_warmup:/回温|停机后升温/,defrost_abnormal:/化霜|融霜|除霜|残冰/};
+ for(const [k,re] of Object.entries(checks)){
+  const m=text.match(re);if(!m)continue;
+  const button=make('button','button button-secondary','“'+m[0]+'” · 添加'+symptoms[k]);
+  button.type='button';button.onclick=()=>{form.querySelector('[value="'+k+'"]').checked=true;button.remove();invalidate()};
+  box.append(button)
+ }
+ box.hidden=!box.childElementCount;
+};
+function invalidate(){resultPanel.hidden=true;el('msg').textContent=el('topmsg').textContent='';lastData=null}
+form.addEventListener('input',invalidate);
+el('fast').onclick=()=>form.requestSubmit?form.requestSubmit():form.querySelector('[type=submit]').click();
+form.onsubmit=event=>{
+ event.preventDefault();const d=collectForm();
+ if(!d.symptoms.length){el('msg').textContent=el('topmsg').textContent='请先勾选至少一个问题。';form.querySelector('[name=symptoms]').focus();return}
+ const data=diagnose(d);lastData=d;renderResult(data);
+ el('summary').textContent=d.symptoms.map(k=>symptoms[k]).join('、')+' · '+(d.report_date||todayLocal());
+ const content=el('result-content');
+ const priority=content.querySelector('.priority-box');if(priority)content.prepend(priority);
+ const errors=content.querySelector('.error-list');if(errors)content.prepend(errors);
+};
+el('clear').onclick=()=>{form.reset();el('report-date').value=todayLocal();invalidate();box.hidden=true;el('context').hidden=true;ref=null;form.scrollIntoView()};
+el('download-button').onclick=()=>{
+ if(!lastData)return;
+ const text=['冰清阁 · 冷库运行诊断辅助报告',el('summary').textContent,el('result-status').textContent,rules.safety_note,el('result-content').innerText,...rules.sources.map(s=>s.url)].join('\n\n');
+ const url=URL.createObjectURL(new Blob(['\uFEFF'+text],{type:'text/plain;charset=utf-8'}));
+ const a=make('a');a.href=url;a.download='冰清阁_冷库排查_'+todayLocal()+'.txt';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)
+};
+for(const b of document.querySelectorAll('.consult'))b.onclick=()=>el('wechat').showModal?el('wechat').showModal():window.open('assets/wechat-bingqingge-contact.jpg','_blank');
+el('close').onclick=()=>el('wechat').close();
+const dims=['length_m','width_m','height_m','target_temp_c'];
+let ref=receive('cold-room-diagnosis.html');
+if(ref){
+ const panel=el('context');panel.hidden=false;
+ panel.textContent=String(ref.note||'').slice(0,380);
+ if(ref.model||ref.dims?.some(Number.isFinite)){
+ const btn=make('button','button button-secondary','已核对现场，填入库房与设备资料');
+ btn.type='button';btn.onclick=()=>{
+ for(const [i,k] of dims.entries())if(!field(k).value&&Number.isFinite(ref.dims?.[i]))field(k).value=ref.dims[i];
+ for(const [k,v] of [['compressor_model',ref.model],['refrigerant',ref.gas]])if(!field(k).value&&typeof v==='string')field(k).value=v.slice(0,60);
+ btn.remove();invalidate();panel.append(make('p','','已补充空白项，请核实铭牌和库温。'))
+ };panel.append(btn)}
+}
+function validFields(names){return names.every(k=>field(k).reportValidity())}
+document.querySelectorAll('.toPick').forEach(btn=>btn.onclick=()=>{
+ if(!validFields(dims))return;
+ const d=collectForm();transfer('cold-room-selection.html',{dims:dims.map(k=>d[k]),gas:d.refrigerant.trim()})
+});
+document.querySelectorAll('.toCost').forEach(btn=>btn.onclick=()=>{
+ if(!validFields(['daily_hours','actual_kw']))return;
+ const d=collectForm();
+ if(d.daily_hours==null&&d.actual_kw==null&&ref?.pick){
+  try{sessionStorage.setItem('bradyci.pick',JSON.stringify({...ref.pick,time:Date.now()}));location.assign('cold-room-cost.html#from-selection');return}catch{}
+ }
+ if(d.daily_hours==null&&d.actual_kw==null&&ref?.cost){transfer('cold-room-cost.html',{cost:ref.cost});return}
+ transfer('cold-room-cost.html',{daily:d.daily_hours,power:d.actual_kw})
+});
+</script></body></html>
